@@ -2,9 +2,12 @@
   'use strict';
 
   const STORAGE_KEY = 'kelime_karti_words_v1';
+  const CLOUD_KEY = 'kelime_karti_cloud_v1';
 
   // Uygulama otomatik kelime içermez; tüm kelimeler kullanıcı tarafından eklenir.
   let words = loadWords();
+  let cloudConfig = loadCloudConfig();
+  let syncStatusText = '';
   let activeTab = 'words';
   let filterMode = 'all'; // 'all' | 'toLearn' | 'learned'
   let searchQuery = '';
@@ -90,8 +93,85 @@
     }
   }
 
-  function saveWords() {
+  function saveWords(skipCloud = false) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(words));
+    if (!skipCloud && cloudConfig.dbUrl && cloudConfig.room) {
+      pushToCloud();
+    }
+  }
+
+  function loadCloudConfig() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlDb = params.get('db');
+      const urlRoom = params.get('room');
+      if (urlDb && urlRoom) {
+        const cfg = { dbUrl: urlDb.replace(/\/+$/, ''), room: urlRoom.trim() };
+        localStorage.setItem(CLOUD_KEY, JSON.stringify(cfg));
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return cfg;
+      }
+      const raw = localStorage.getItem(CLOUD_KEY);
+      return raw ? JSON.parse(raw) : { dbUrl: '', room: '' };
+    } catch {
+      return { dbUrl: '', room: '' };
+    }
+  }
+
+  function saveCloudConfig(dbUrl, room) {
+    cloudConfig = {
+      dbUrl: dbUrl.trim().replace(/\/+$/, ''),
+      room: room.trim()
+    };
+    localStorage.setItem(CLOUD_KEY, JSON.stringify(cloudConfig));
+  }
+
+  function getCloudEndpoint() {
+    if (!cloudConfig.dbUrl || !cloudConfig.room) return null;
+    return `${cloudConfig.dbUrl}/kelimekarti/${encodeURIComponent(cloudConfig.room)}.json`;
+  }
+
+  async function pullFromCloud(showAlertOnFail = false) {
+    const endpoint = getCloudEndpoint();
+    if (!endpoint) return;
+    try {
+      syncStatusText = '☁️ Eşitleniyor...';
+      const res = await fetch(endpoint, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        words = data;
+        saveWords(true);
+        syncStatusText = '☁️ Senkronize';
+        render();
+      } else if (data === null && words.length > 0) {
+        await pushToCloud();
+      } else {
+        syncStatusText = '☁️ Senkronize';
+      }
+    } catch (err) {
+      syncStatusText = '⚠️ Bulut hatası';
+      if (showAlertOnFail) {
+        alert('Bulut senkronizasyonu başarısız: ' + err.message);
+      }
+    }
+  }
+
+  async function pushToCloud() {
+    const endpoint = getCloudEndpoint();
+    if (!endpoint) return;
+    try {
+      syncStatusText = '☁️ Kaydediliyor...';
+      const res = await fetch(endpoint, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(words)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      syncStatusText = '☁️ Senkronize';
+    } catch {
+      syncStatusText = '⚠️ Çevrimdışı (yerel kaydedildi)';
+    }
   }
 
   function speakEnglish(text) {
@@ -771,10 +851,33 @@
     draw();
   }
 
-  // 3. Excel Aktarım Sekmesi
+  // 3. Excel & Bulut Aktarım Sekmesi
   function renderExcelTab() {
     const toLearn = words.filter((w) => !w.isLearned);
+    const hasCloud = Boolean(cloudConfig.dbUrl && cloudConfig.room);
     mainEl.innerHTML = `
+      <div class="card" style="margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <h3 style="margin:0;">☁️ Bulut Senkronizasyon</h3>
+          ${hasCloud ? `<span class="badge-cat" style="background:var(--mint-bg); color:var(--mint-accent);">${escapeHtml(syncStatusText || 'Aktif')}</span>` : ''}
+        </div>
+        <p style="font-size:0.86rem; color:var(--text-secondary); line-height:1.5; margin-top:8px;">
+          iPhone, iPad ve bilgisayarınızda aynı kelime listesini otomatik görmek için ücretsiz <strong>Firebase Realtime Database</strong> adresinizi ve kişisel oda adınızı girin.
+        </p>
+        <div class="form-group">
+          <label for="cloudDbInput">Firebase Realtime Database URL</label>
+          <input class="form-control" id="cloudDbInput" type="url" placeholder="https://proje-adi-default-rtdb.europe-west1.firebasedatabase.app" value="${escapeHtml(cloudConfig.dbUrl)}" />
+        </div>
+        <div class="form-group">
+          <label for="cloudRoomInput">Kişisel Senkron Kodu (Oda Adı)</label>
+          <input class="form-control" id="cloudRoomInput" type="text" placeholder="Örn: ferdi-kelimeler-2026" value="${escapeHtml(cloudConfig.room)}" />
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn btn-lavender" style="flex:1;" id="btnSaveCloud">Kaydet & Eşitle</button>
+          ${hasCloud ? `<button class="btn btn-sky-soft" id="btnCopySyncLink">🔗 Kurulum Linki Kopyala</button>` : ''}
+        </div>
+      </div>
+
       <div class="card" style="margin-bottom:16px;">
         <h3 style="margin-top:0;">📥 Excel'den Kelime Yükle</h3>
         <p style="font-size:0.88rem; color:var(--text-secondary); line-height:1.5;">
@@ -803,6 +906,31 @@
         </div>
       ` : ''}
     `;
+
+    document.getElementById('btnSaveCloud').onclick = async () => {
+      const dbUrl = document.getElementById('cloudDbInput').value;
+      const room = document.getElementById('cloudRoomInput').value;
+      if (!dbUrl.trim() || !room.trim()) {
+        alert('Lütfen hem Firebase URL hem de Kişisel Senkron Kodu girin.');
+        return;
+      }
+      saveCloudConfig(dbUrl, room);
+      await pullFromCloud(true);
+      renderExcelTab();
+    };
+    const copyLinkBtn = document.getElementById('btnCopySyncLink');
+    if (copyLinkBtn) {
+      copyLinkBtn.onclick = async () => {
+        const base = `${window.location.origin}${window.location.pathname}`;
+        const link = `${base}?db=${encodeURIComponent(cloudConfig.dbUrl)}&room=${encodeURIComponent(cloudConfig.room)}`;
+        try {
+          await navigator.clipboard.writeText(link);
+          alert('Kurulum linki kopyalandı! Bu linki iPhone/iPad Safari ile açtığınızda senkronizasyon otomatik kurulur.');
+        } catch {
+          prompt('Bu linki kopyalayıp iPhone/iPad Safari ile açın:', link);
+        }
+      };
+    }
 
     document.getElementById('exImportBtn').onclick = () => fileInputEl.click();
     document.getElementById('exTemplateBtn').onclick = () => exportExcel([], 'KelimeKarti_Sablon', 'xlsx');
@@ -839,4 +967,7 @@
   }
 
   render();
+  if (cloudConfig.dbUrl && cloudConfig.room) {
+    pullFromCloud(false);
+  }
 })();
