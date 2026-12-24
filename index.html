@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Kelime Kartı — İngilizce-Türkçe</title>
+
+  <!-- iPhone / iPad PWA Meta -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="KelimeKartı" />
+  <meta name="theme-color" content="#FAF8F5" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <h1 class="app-title" id="pageTitle">Kelimelerim</h1>
+      <div class="header-actions" id="headerActions">
+        <button class="btn btn-mint-soft" id="btnQuickImport">📥 Excel</button>
+        <button class="btn btn-lavender" id="btnAddWord">+ Kelime</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="mainContainer"></main>
+
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="words">
+      <span class="ico">📚</span>
+      <span>Kelimelerim</span>
+    </button>
+    <button class="nav-item" data-tab="study">
+      <span class="ico">✨</span>
+      <span>Çalış & Quiz</span>
+    </button>
+    <button class="nav-item" data-tab="excel">
+      <span class="ico">📊</span>
+      <span>Excel Aktarım</span>
+    </button>
+  </nav>
+
+  <!-- Kelime Ekle / Düzenle Modal -->
+  <div class="modal-backdrop hidden" id="wordModal">
+    <div class="modal-box">
+      <h2 id="modalTitle" style="margin-top:0; font-size:1.25rem;">Yeni Kelime Ekle</h2>
+      <form id="wordForm">
+        <input type="hidden" id="editWordId" />
+        <div class="form-group">
+          <label for="inputEn">İngilizce Kelime *</label>
+          <input class="form-control" id="inputEn" type="text" placeholder="Örn: Serendipity" required autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label for="inputTr">Türkçe Anlamı *</label>
+          <input class="form-control" id="inputTr" type="text" placeholder="Örn: Mutlu tesadüf" required />
+        </div>
+        <div class="form-group">
+          <label for="inputEx">Örnek Cümle (İsteğe bağlı)</label>
+          <input class="form-control" id="inputEx" type="text" placeholder="Örn: Finding that book was pure serendipity." />
+        </div>
+        <div class="form-group">
+          <label for="inputCat">Kategori (İsteğe bağlı)</label>
+          <input class="form-control" id="inputCat" type="text" placeholder="Örn: YDS, Günlük, Fiiller" />
+        </div>
+        <div style="display:flex; gap:10px; margin-top:18px;">
+          <button type="button" class="btn btn-neutral" style="flex:1;" id="btnCancelModal">Vazgeç</button>
+          <button type="submit" class="btn btn-lavender" style="flex:1;">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv,.txt" class="hidden" />
+
+  <script src="./app.js"></script>
+</body>
+</html>
